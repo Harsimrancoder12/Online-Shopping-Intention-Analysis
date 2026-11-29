@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Online Shopping Intention Analysis — ML Analytics Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <div class="brand-icon">OS</div>
+          <div>
+            <div class="brand-title">ShopIntent AI</div>
+            <div class="brand-subtitle">Purchase Prediction Suite</div>
+          </div>
+        </div>
+
+        <div class="nav-label">Dashboard Views</div>
+        <nav class="nav-menu" aria-label="Dashboard sections">
+          <button type="button" class="nav-link active" data-tab="overview">
+            <span>Overview &amp; KPIs</span>
+          </button>
+          <button type="button" class="nav-link" data-tab="predictor">
+            <span>Live Predictor</span>
+          </button>
+          <button type="button" class="nav-link" data-tab="models">
+            <span>Model Benchmark</span>
+          </button>
+          <button type="button" class="nav-link" data-tab="eda">
+            <span>EDA &amp; Visuals</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <strong>Dataset Split</strong>
+        <div style="margin-top:4px; color:#94a3b8;">
+          {{ "{:,}".format(eda.total_sessions) }} total sessions<br />
+          Train: {{ "{:,}".format(train_size) }} | Test: {{ "{:,}".format(test_size) }}
+        </div>
+        <div class="pill-row">
+          <span class="tech-pill">Python</span>
+          <span class="tech-pill">Pandas</span>
+          <span class="tech-pill">Scikit-learn</span>
+          <span class="tech-pill">Seaborn</span>
+          <span class="tech-pill">Flask</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <header class="topbar">
+        <div>
+          <h1 class="page-title">Online Shopping Intention Analysis</h1>
+          <p class="page-subtitle">
+            End-to-end behavioral analytics and ML prediction using Logistic Regression, Decision Tree &amp; Random Forest
+          </p>
+        </div>
+        <div class="topbar-badges">
+          <span class="status-badge">
+            <span class="dot-live"></span>
+            Best Model: {{ model_labels[best_model_key] }}
+          </span>
+          <span class="status-badge">
+            {{ eda.total_features }} Features &middot; 3 Classifiers
+          </span>
+        </div>
+      </header>
+
+      {% if error_message %}
+      <div class="alert-error">{{ error_message }}</div>
+      {% endif %}
+
+      <!-- KPI Strip (Always visible) -->
+      {% set best_metric = (metrics | selectattr("key", "equalto", best_model_key) | list)[0] %}
+      <section class="kpi-grid" aria-label="Key performance indicators">
+        <div class="kpi-card">
+          <div class="kpi-title">Total Visitor Sessions</div>
+          <div class="kpi-value">{{ "{:,}".format(eda.total_sessions) }}</div>
+          <div class="kpi-meta">
+            <strong>{{ "{:,}".format(eda.purchase_count) }}</strong> purchases vs {{ "{:,}".format(eda.non_purchase_count) }} non-purchases
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-title">Baseline Conversion Rate</div>
+          <div class="kpi-value">{{ eda.conversion_rate }}%</div>
+          <div class="kpi-meta">
+            Weekend: <strong>{{ eda.weekend_stats.weekend_conv }}%</strong> &middot; Weekday: {{ eda.weekend_stats.weekday_conv }}%
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-title">Best Model Accuracy / AUC</div>
+          <div class="kpi-value">{{ "%.1f"|format(best_metric.accuracy * 100) }}%</div>
+          <div class="kpi-meta">
+            {{ best_metric.display_name }} &middot; ROC-AUC <strong>{{ "%.3f"|format(best_metric.roc_auc) }}</strong>
+          </div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-title">Buyer Avg PageValue</div>
+          <div class="kpi-value">{{ eda.avg_page_value_buyer }}</div>
+          <div class="kpi-meta">
+            vs <strong>{{ eda.avg_page_value_non_buyer }}</strong> for non-buyers
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 1: OVERVIEW & KPIS -->
+      <section id="tab-overview" class="section-panel active">
+        <div class="hero-card">
+          <div>
+            <span class="hero-eyebrow">Predictive E-Commerce Intelligence</span>
+            <h2>Predict Whether a Store Visitor Will Complete a Purchase</h2>
+            <p>
+              Analyze clickstream page visits, session durations, bounce and exit rates, and seasonal shopping signals
+              across 12,330 real sessions. Compare three scikit-learn classifiers and run live conversion predictions.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-emerald" data-goto="predictor">
+                Launch Live Predictor
+              </button>
+              <button type="button" class="btn btn-ghost" data-goto="models">
+                Compare 3 ML Models
+              </button>
+            </div>
+          </div>
+          <div class="hero-media">
+            <img src="{{ url_for('static', filename='image.jpg') }}" alt="E-commerce analytics and purchase prediction banner" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Top Predictive Drivers -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Top Purchase Drivers (Random Forest)</h3>
+                <p class="card-subtitle">Relative feature importance across all encoded session signals</p>
+              </div>
+            </div>
+            {% set max_imp = feature_importances[0].importance_pct if feature_importances else 1 %}
+            {% for item in feature_importances[:8] %}
+            <div class="bar-row">
+              <div class="bar-label" title="{{ item.feature }}">{{ item.feature }}</div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width: {{ (item.importance_pct / max_imp * 100)|round(1) }}%;"></div>
+              </div>
+              <div class="bar-val">{{ item.importance_pct }}%</div>
+            </div>
+            {% endfor %}
+          </div>
+
+          <!-- Visitor & Seasonal Breakdown -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title">Conversion by Visitor Segment &amp; Season</h3>
+                <p class="card-subtitle">Observed purchase conversion across visitor types and peak months</p>
+              </div>
+            </div>
+
+            <div class="table-wrap" style="margin-bottom:16px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Visitor Type</th>
+                    <th>Sessions</th>
+                    <th>Share</th>
+                    <th>Conversion</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for v in eda.visitor_stats %}
+                  <tr>
+                    <td><strong>{{ v.visitor_type.replace('_', ' ') }}</strong></td>
+                    <td>{{ "{:,}".format(v.sessions) }}</td>
+                    <td>{{ v.share_pct }}%</td>
+                    <td><span class="badge badge-emerald">{{ v.conversion_rate }}%</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Top Months</th>
+                    <th>Sessions</th>
+                    <th>Purchases</th>
+                    <th>Conv. Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for m in (eda.month_stats | sort(attribute='conversion_rate', reverse=True))[:5] %}
+                  <tr>
+                    <td><strong>{{ m.month }}</strong></td>
+                    <td>{{ "{:,}".format(m.sessions) }}</td>
+                    <td>{{ "{:,}".format(m.purchases) }}</td>
+                    <td><span class="badge badge-blue">{{ m.conversion_rate }}%</span></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Classifier Summary -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Trained Classifiers at a Glance</h3>
+              <p class="card-subtitle">Evaluated on {{ "{:,}".format(test_size) }} stratified hold-out test sessions</p>
+            </div>
+            <button type="button" class="btn btn-outline" data-goto="models">View Charts &amp; Confusion Matrices</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Classifier</th>
+                  <th>Accuracy</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1 Score</th>
+                  <th>ROC-AUC</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in metrics %}
+                <tr class="{{ 'best-row' if m.key == best_model_key else '' }}">
+                  <td>
+                    <strong>{{ m.display_name }}</strong>
+                    {% if m.key == best_model_key %}
+                    <span class="badge badge-emerald" style="margin-left:6px;">Best</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ "%.2f"|format(m.accuracy * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.precision * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.recall * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.f1 * 100) }}%</td>
+                  <td><strong>{{ "%.4f"|format(m.roc_auc) }}</strong></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LIVE PREDICTOR -->
+      <section id="tab-predictor" class="section-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">1-Click Visitor Scenario Presets</h3>
+              <p class="card-subtitle">Populate realistic visitor sessions to test model sensitivity instantly</p>
+            </div>
+          </div>
+          <div class="preset-grid">
+            {% for p in presets %}
+            <button
+              type="button"
+              class="preset-btn {{ 'active' if loop.first else '' }}"
+              data-preset-id="{{ p.id }}"
+            >
+              <div class="preset-tag">{{ p.tag }}</div>
+              <div class="preset-name">{{ p.name }}</div>
+              <div class="preset-desc">{{ p.description }}</div>
+            </button>
+            {% endfor %}
+          </div>
+
+          <form id="predictForm" action="{{ url_for('predict') }}" method="POST">
+            <div class="form-sections">
+              <!-- Group 1: Page Activity -->
+              <div class="form-group-card">
+                <h4 class="form-group-title">1. Browsing Activity &amp; Time</h4>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="Administrative">Administrative Pages</label>
+                    <input type="number" min="0" step="1" id="Administrative" name="Administrative" value="{{ default_input.Administrative }}" required />
+                  </div>
+                  <div class="field">
+                    <label for="Administrative_Duration">Admin Duration (sec)</label>
+                    <input type="number" min="0" step="0.1" id="Administrative_Duration" name="Administrative_Duration" value="{{ default_input.Administrative_Duration }}" required />
+                  </div>
+                  <div class="field">
+                    <label for="Informational">Informational Pages</label>
+                    <input type="number" min="0" step="1" id="Informational" name="Informational" value="{{ default_input.Informational }}" required />
+                  </div>
+                  <div class="field">
+                    <label for="Informational_Duration">Info Duration (sec)</label>
+                    <input type="number" min="0" step="0.1" id="Informational_Duration" name="Informational_Duration" value="{{ default_input.Informational_Duration }}" required />
+                  </div>
+                  <div class="field">
+                    <label for="ProductRelated">Product Pages</label>
+                    <input type="number" min="0" step="1" id="ProductRelated" name="ProductRelated" value="{{ default_input.ProductRelated }}" required />
+                  </div>
+                  <div class="field">
+                    <label for="ProductRelated_Duration">Product Duration (sec)</label>
+                    <input type="number" min="0" step="0.1" id="ProductRelated_Duration" name="ProductRelated_Duration" value="{{ default_input.ProductRelated_Duration }}" required />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Group 2: Engagement & Funnel Metrics -->
+              <div class="form-group-card">
+                <h4 class="form-group-title">2. Engagement &amp; Conversion Signals</h4>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="PageValues">PageValues</label>
+                    <input type="number" min="0" step="0.1" id="PageValues" name="PageValues" value="{{ default_input.PageValues }}" required />
+                    <span class="field-hint">Avg value of pages visited before checkout</span>
+                  </div>
+                  <div class="field">
+                    <label for="SpecialDay">SpecialDay (0 - 1)</label>
+                    <input type="number" min="0" max="1" step="0.2" id="SpecialDay" name="SpecialDay" value="{{ default_input.SpecialDay }}" required />
+                    <span class="field-hint">Proximity to special day (e.g., 0.8)</span>
+                  </div>
+                  <div class="field">
+                    <label for="BounceRates">BounceRates (0 - 1)</label>
+                    <input type="number" min="0" max="1" step="0.001" id="BounceRates" name="BounceRates" value="{{ default_input.BounceRates }}" required />
+                    <span class="field-hint">Typical buyer &lt; 0.01</span>
+                  </div>
+                  <div class="field">
+                    <label for="ExitRates">ExitRates (0 - 1)</label>
+                    <input type="number" min="0" max="1" step="0.001" id="ExitRates" name="ExitRates" value="{{ default_input.ExitRates }}" required />
+                    <span class="field-hint">Typical buyer &lt; 0.025</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Group 3: Session Context & Technical -->
+              <div class="form-group-card">
+                <h4 class="form-group-title">3. Visitor Context &amp; Environment</h4>
+                <div class="field-grid">
+                  <div class="field">
+                    <label for="Month">Month</label>
+                    <select id="Month" name="Month">
+                      {% for m in eda.categories.Month %}
+                      <option value="{{ m }}" {{ 'selected' if m == default_input.Month else '' }}>{{ m }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="VisitorType">Visitor Type</label>
+                    <select id="VisitorType" name="VisitorType">
+                      {% for vt in eda.categories.VisitorType %}
+                      <option value="{{ vt }}" {{ 'selected' if vt == default_input.VisitorType else '' }}>{{ vt.replace('_', ' ') }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="Weekend">Weekend Session</label>
+                    <select id="Weekend" name="Weekend">
+                      <option value="false" {{ 'selected' if not default_input.Weekend else '' }}>Weekday (False)</option>
+                      <option value="true" {{ 'selected' if default_input.Weekend else '' }}>Weekend (True)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="OperatingSystems">OS ID</label>
+                    <select id="OperatingSystems" name="OperatingSystems">
+                      {% for os_id in eda.categories.OperatingSystems %}
+                      <option value="{{ os_id }}" {{ 'selected' if os_id == default_input.OperatingSystems else '' }}>OS #{{ os_id }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="Browser">Browser ID</label>
+                    <select id="Browser" name="Browser">
+                      {% for br in eda.categories.Browser %}
+                      <option value="{{ br }}" {{ 'selected' if br == default_input.Browser else '' }}>Browser #{{ br }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="Region">Region ID</label>
+                    <select id="Region" name="Region">
+                      {% for reg in eda.categories.Region %}
+                      <option value="{{ reg }}" {{ 'selected' if reg == default_input.Region else '' }}>Region #{{ reg }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field full">
+                    <label for="TrafficType">Traffic Source ID</label>
+                    <select id="TrafficType" name="TrafficType">
+                      {% for tt in eda.categories.TrafficType %}
+                      <option value="{{ tt }}" {{ 'selected' if tt == default_input.TrafficType else '' }}>Traffic Type #{{ tt }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="submit-bar">
+              <div class="model-selector-wrap">
+                <label for="model_choice">Primary Model:</label>
+                <select id="model_choice" name="model_choice">
+                  {% for key, label in model_labels.items() %}
+                  <option value="{{ key }}" {{ 'selected' if key == best_model_key else '' }}>
+                    {{ label }}{{ ' (Recommended)' if key == best_model_key else '' }}
+                  </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button type="button" id="quickPreviewBtn" class="btn btn-outline">
+                  Instant Inline Preview
+                </button>
+                <button type="submit" class="btn btn-primary">
+                  Predict &amp; Open Full Report
+                </button>
+              </div>
+            </div>
+          </form>
+
+          <!-- Instant Inline Prediction Result Box -->
+          <div id="inlineResultBox" class="card" style="display:none; margin-top:20px; margin-bottom:0; background:#f8fafc;">
+            <div class="card-header" style="margin-bottom:10px;">
+              <div>
+                <h4 class="card-title" id="inlineHeadline">Instant Prediction</h4>
+                <p class="card-subtitle" id="inlineRecommendation"></p>
+              </div>
+              <span id="inlineVoteBadge" class="badge badge-emerald"></span>
+            </div>
+            <div id="inlineModelsGrid" class="grid-3" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MODEL BENCHMARK -->
+      <section id="tab-models" class="section-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Scikit-Learn Model Evaluation Benchmark</h3>
+              <p class="card-subtitle">
+                Comparison of Logistic Regression, Decision Tree, and Random Forest on the 20% hold-out test split
+              </p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Accuracy</th>
+                  <th>Precision</th>
+                  <th>Recall</th>
+                  <th>F1 Score</th>
+                  <th>ROC-AUC</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for m in metrics %}
+                <tr class="{{ 'best-row' if m.key == best_model_key else '' }}">
+                  <td><strong>{{ m.display_name }}</strong></td>
+                  <td>{{ "%.2f"|format(m.accuracy * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.precision * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.recall * 100) }}%</td>
+                  <td>{{ "%.2f"|format(m.f1 * 100) }}%</td>
+                  <td><strong>{{ "%.4f"|format(m.roc_auc) }}</strong></td>
+                  <td>
+                    {% if m.key == best_model_key %}
+                    <span class="badge badge-emerald">Production Best</span>
+                    {% else %}
+                    <span class="badge badge-slate">Benchmarked</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="chart-box">
+            <img src="{{ url_for('static', filename='charts/model_comparison.png') }}" alt="Classifier performance comparison chart" class="zoomable" />
+            <div class="chart-caption">
+              <strong>Metric Comparison:</strong> Random Forest achieves the strongest balance across Precision, F1, and ROC-AUC, while Decision Tree provides high interpretability.
+            </div>
+          </div>
+          <div class="chart-box">
+            <img src="{{ url_for('static', filename='charts/roc_curves.png') }}" alt="ROC curves across all models" class="zoomable" />
+            <div class="chart-caption">
+              <strong>ROC-AUC Curves:</strong> Measures class separation capability across all probability thresholds.
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <img src="{{ url_for('static', filename='charts/confusion_matrices.png') }}" alt="Confusion matrices for all 3 models" class="zoomable" />
+          <div class="chart-caption">
+            <strong>Confusion Matrices:</strong> Exact True Negatives, False Positives, False Negatives, and True Positives on {{ "{:,}".format(test_size) }} test sessions.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: EDA & VISUALS -->
+      <section id="tab-eda" class="section-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">Buyer vs Non-Buyer Behavioral Averages</h3>
+              <p class="card-subtitle">Statistical profile computed with Pandas across {{ "{:,}".format(eda.total_sessions) }} sessions</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Behavioral Metric</th>
+                  <th>Purchase Sessions (Revenue = True)</th>
+                  <th>Non-Purchase Sessions (Revenue = False)</th>
+                  <th>Insight</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Average PageValues</strong></td>
+                  <td><span class="badge badge-emerald">{{ eda.avg_page_value_buyer }}</span></td>
+                  <td><span class="badge badge-slate">{{ eda.avg_page_value_non_buyer }}</span></td>
+                  <td>Strongest single predictor of checkout intent</td>
+                </tr>
+                <tr>
+                  <td><strong>Average Product Pages Visited</strong></td>
+                  <td>{{ eda.avg_product_pages_buyer }} pages</td>
+                  <td>{{ eda.avg_product_pages_non_buyer }} pages</td>
+                  <td>Buyers browse significantly deeper in product catalogs</td>
+                </tr>
+                <tr>
+                  <td><strong>Average Product Duration</strong></td>
+                  <td>{{ eda.avg_product_duration_buyer }} sec</td>
+                  <td>{{ eda.avg_product_duration_non_buyer }} sec</td>
+                  <td>Higher active engagement time precedes conversion</td>
+                </tr>
+                <tr>
+                  <td><strong>Average Bounce Rate</strong></td>
+                  <td>{{ eda.avg_bounce_rate_buyer }}</td>
+                  <td>{{ eda.avg_bounce_rate_non_buyer }}</td>
+                  <td>Buyers exhibit substantially lower single-page bounces</td>
+                </tr>
+                <tr>
+                  <td><strong>Average Exit Rate</strong></td>
+                  <td>{{ eda.avg_exit_rate_buyer }}</td>
+                  <td>{{ eda.avg_exit_rate_non_buyer }}</td>
+                  <td>Lower exit friction correlates with completed orders</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="chart-box" style="margin-bottom:20px;">
+          <img src="{{ url_for('static', filename='charts/eda_conversion_drivers.png') }}" alt="EDA conversion drivers multi-panel chart" class="zoomable" />
+          <div class="chart-caption">
+            <strong>Exploratory Data Analysis:</strong> Session outcome distribution, seasonal conversion spikes (especially November), new vs returning visitor conversion, and PageValues distribution.
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="chart-box">
+            <img src="{{ url_for('static', filename='charts/feature_importance.png') }}" alt="Top 12 predictive features chart" class="zoomable" />
+            <div class="chart-caption">
+              <strong>Feature Importance:</strong> PageValues, ExitRates, ProductRelated_Duration, and BounceRates dominate purchase prediction.
+            </div>
+          </div>
+          <div class="chart-box">
+            <img src="{{ url_for('static', filename='charts/correlation_heatmap.png') }}" alt="Feature correlation heatmap" class="zoomable" />
+            <div class="chart-caption">
+              <strong>Correlation Heatmap:</strong> Shows positive correlation of PageValues with Revenue and strong coupling between BounceRates and ExitRates.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Lightbox Modal for Charts -->
+  <div id="chartLightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Expanded chart view">
+    <img id="lightboxImg" src="" alt="Expanded chart" />
+  </div>
+
+  <script>
+    const PRESETS = {{ presets | tojson }};
+    const PRESET_MAP = Object.fromEntries(PRESETS.map(p => [p.id, p.values]));
+
+    // Tab Navigation
+    const navButtons = document.querySelectorAll('.nav-link[data-tab]');
+    const panels = document.querySelectorAll('.section-panel');
+
+    function activateTab(tabName) {
+      navButtons.forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tabName));
+      panels.forEach(panel => panel.classList.toggle('active', panel.id === 'tab-' + tabName));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    navButtons.forEach(btn => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll('[data-goto]').forEach(btn => {
+      btn.addEventListener('click', () => activateTab(btn.dataset.goto));
+    });
+
+    // Preset Autofill
+    const presetButtons = document.querySelectorAll('.preset-btn[data-preset-id]');
+    presetButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        presetButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const values = PRESET_MAP[btn.dataset.presetId];
+        if (!values) return;
+        Object.entries(values).forEach(([key, val]) => {
+          const el = document.getElementById(key);
+          if (!el) return;
+          if (key === 'Weekend') {
+            el.value = val ? 'true' : 'false';
+          } else {
+            el.value = String(val);
+          }
+        });
+      });
+    });
+
+    // Instant Inline Preview via /api/predict
+    const quickBtn = document.getElementById('quickPreviewBtn');
+    const formEl = document.getElementById('predictForm');
+    const inlineBox = document.getElementById('inlineResultBox');
+
+    if (quickBtn && formEl) {
+      quickBtn.addEventListener('click', async () => {
+        const formData = new FormData(formEl);
+        const payload = Object.fromEntries(formData.entries());
+        quickBtn.disabled = true;
+        quickBtn.textContent = 'Running Models...';
+        try {
+          const resp = await fetch('{{ url_for("api_predict") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || 'Prediction failed');
+
+          const primary = data.primary;
+          const headline = document.getElementById('inlineHeadline');
+          const rec = document.getElementById('inlineRecommendation');
+          const voteBadge = document.getElementById('inlineVoteBadge');
+          const grid = document.getElementById('inlineModelsGrid');
+
+          headline.textContent = `${primary.display_name}: ${primary.prediction_label} (${primary.probability_pct}% probability)`;
+          rec.textContent = data.insights.recommendation;
+          voteBadge.textContent = `${data.positive_votes} / ${data.total_models} Models Predict Purchase`;
+          voteBadge.className = 'badge ' + (primary.prediction === 1 ? 'badge-emerald' : 'badge-rose');
+
+          grid.innerHTML = data.model_predictions.map(m => `
+            <div class="kpi-card" style="padding:14px;">
+              <div class="kpi-title">${m.display_name}${m.is_best ? ' (Best)' : ''}</div>
+              <div class="kpi-value" style="font-size:1.3rem;">${m.probability_pct}%</div>
+              <div class="kpi-meta">
+                <span class="badge ${m.prediction === 1 ? 'badge-emerald' : 'badge-slate'}">${m.prediction_label}</span>
+              </div>
+            </div>
+          `).join('');
+
+          inlineBox.style.display = 'block';
+        } catch (err) {
+          alert(err.message);
+        } finally {
+          quickBtn.disabled = false;
+          quickBtn.textContent = 'Instant Inline Preview';
+        }
+      });
+    }
+
+    // Lightbox for Chart Zoom
+    const lightbox = document.getElementById('chartLightbox');
+    const lightboxImg = document.getElementById('lightboxImg');
+    document.querySelectorAll('img.zoomable').forEach(img => {
+      img.addEventListener('click', () => {
+        lightboxImg.src = img.src;
+        lightbox.classList.add('open');
+      });
+    });
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') lightbox.classList.remove('open');
+    });
+  </script>
+</body>
+</html>

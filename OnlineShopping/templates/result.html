@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prediction Result — Online Shopping Intention Analysis</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="result-shell">
+    <header class="topbar">
+      <div>
+        <h1 class="page-title">Visitor Purchase Intention Report</h1>
+        <p class="page-subtitle">
+          Multi-model inference across Logistic Regression, Decision Tree &amp; Random Forest
+        </p>
+      </div>
+      <div class="topbar-badges">
+        <a href="{{ url_for('index') }}" class="btn btn-outline">&larr; Back to Dashboard</a>
+      </div>
+    </header>
+
+    <!-- Primary Outcome Hero -->
+    <section class="result-hero {{ 'purchase' if primary.prediction == 1 else 'no-purchase' }}">
+      <div style="flex:1; min-width:260px;">
+        <span class="hero-eyebrow" style="color:#ffffff; border-color:rgba(255,255,255,0.4); background:rgba(255,255,255,0.14);">
+          Primary Model: {{ primary.display_name }} &middot; {{ insights.intent_tier }}
+        </span>
+        <h2 style="margin:6px 0 8px; font-size:1.85rem;">
+          {% if primary.prediction == 1 %}
+            Purchase Likely (Revenue = True)
+          {% else %}
+            No Purchase Expected (Revenue = False)
+          {% endif %}
+        </h2>
+        <p style="margin:0 0 12px; opacity:0.95; max-width:640px;">
+          <strong>Recommended Action:</strong> {{ insights.recommendation }}
+        </p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <span class="tech-pill">Model Consensus: {{ positive_votes }} / {{ total_models }} Predict Purchase</span>
+          <span class="tech-pill">Model ROC-AUC: {{ "%.4f"|format(primary.roc_auc) }}</span>
+          <span class="tech-pill">Visitor: {{ session_data.VisitorType.replace('_', ' ') }} ({{ session_data.Month }})</span>
+        </div>
+      </div>
+
+      <div class="prob-circle">
+        <div class="prob-num">{{ primary.probability_pct }}%</div>
+        <div class="prob-label">Buy Probability</div>
+      </div>
+    </section>
+
+    <!-- 3-Model Comparison Cards -->
+    <section class="grid-3">
+      {% for m in model_predictions %}
+      <div class="card" style="margin-bottom:0; {{ 'border-color:#2563eb; box-shadow:0 8px 24px rgba(37,99,235,0.12);' if m.is_selected else '' }}">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h3 class="card-title">{{ m.display_name }}</h3>
+            <p class="card-subtitle">Test Accuracy: {{ m.accuracy_pct }}% &middot; AUC {{ "%.3f"|format(m.roc_auc) }}</p>
+          </div>
+          {% if m.is_selected %}
+          <span class="badge badge-blue">Selected</span>
+          {% elif m.is_best %}
+          <span class="badge badge-emerald">Best AUC</span>
+          {% endif %}
+        </div>
+
+        <div style="display:flex; align-items:baseline; justify-content:space-between; margin:10px 0 8px;">
+          <span style="font-size:1.7rem; font-weight:800;">{{ m.probability_pct }}%</span>
+          <span class="badge {{ 'badge-emerald' if m.prediction == 1 else 'badge-rose' }}">
+            {{ m.prediction_label }}
+          </span>
+        </div>
+
+        <div class="bar-track" style="height:10px;">
+          <div
+            class="bar-fill"
+            style="width: {{ m.probability_pct }}%; background: {{ '#10b981' if m.prediction == 1 else '#ef4444' }};"
+          ></div>
+        </div>
+      </div>
+      {% endfor %}
+    </section>
+
+    <!-- Behavioral Diagnostics & Session Snapshot -->
+    <section class="grid-2" style="margin-top:22px;">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Behavioral Signal Diagnostics</h3>
+            <p class="card-subtitle">How this session compares with historical buyer averages</p>
+          </div>
+        </div>
+
+        {% for sig in insights.signals %}
+        <div class="signal-item {{ sig.status }}">
+          <div class="signal-top">
+            <span>{{ sig.label }}</span>
+            <span class="badge {{ 'badge-emerald' if sig.status == 'positive' else ('badge-amber' if sig.status == 'neutral' else 'badge-rose') }}">
+              {{ sig.value }}
+            </span>
+          </div>
+          <div style="font-size:0.78rem; color:#64748b; margin-bottom:4px;">{{ sig.benchmark }}</div>
+          <div style="font-size:0.86rem; color:#1e293b;">{{ sig.note }}</div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Submitted Session Feature Summary</h3>
+            <p class="card-subtitle">Exact values passed into the scikit-learn pipelines</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th>Value</th>
+                <th>Feature</th>
+                <th>Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Administrative</strong></td>
+                <td>{{ session_data.Administrative }} ({{ session_data.Administrative_Duration }}s)</td>
+                <td><strong>Informational</strong></td>
+                <td>{{ session_data.Informational }} ({{ session_data.Informational_Duration }}s)</td>
+              </tr>
+              <tr>
+                <td><strong>ProductRelated</strong></td>
+                <td>{{ session_data.ProductRelated }} ({{ session_data.ProductRelated_Duration }}s)</td>
+                <td><strong>PageValues</strong></td>
+                <td><strong>{{ session_data.PageValues }}</strong></td>
+              </tr>
+              <tr>
+                <td><strong>BounceRates</strong></td>
+                <td>{{ session_data.BounceRates }}</td>
+                <td><strong>ExitRates</strong></td>
+                <td>{{ session_data.ExitRates }}</td>
+              </tr>
+              <tr>
+                <td><strong>SpecialDay</strong></td>
+                <td>{{ session_data.SpecialDay }}</td>
+                <td><strong>Month</strong></td>
+                <td>{{ session_data.Month }}</td>
+              </tr>
+              <tr>
+                <td><strong>VisitorType</strong></td>
+                <td>{{ session_data.VisitorType.replace('_', ' ') }}</td>
+                <td><strong>Weekend</strong></td>
+                <td>{{ 'Yes' if session_data.Weekend else 'No' }}</td>
+              </tr>
+              <tr>
+                <td><strong>OS / Browser</strong></td>
+                <td>OS #{{ session_data.OperatingSystems }} / Browser #{{ session_data.Browser }}</td>
+                <td><strong>Region / Traffic</strong></td>
+                <td>Region #{{ session_data.Region }} / Traffic #{{ session_data.TrafficType }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div style="display:flex; justify-content:center; gap:12px; margin-top:10px;">
+      <a href="{{ url_for('index') }}" class="btn btn-primary">Test Another Visitor Session</a>
+    </div>
+  </div>
+</body>
+</html>
